@@ -73,7 +73,7 @@ export const WalletScreen: React.FC = () => {
   const recentTxs = state.transactions.slice(0, 3);
 
   return (
-    <div className="flex-1 overflow-y-auto no-scrollbar bg-[#F3F4F6] pb-28">
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar bg-[#F3F4F6] pb-28">
       <div className="px-4 pt-3.5 space-y-4">
         {/* Main Wallet Card */}
         <div className="rounded-[18px] bg-gradient-to-r from-[#1A7818] via-[#2AA523] to-[#34B82B] text-white p-5 shadow-[0_10px_24px_rgba(30,126,23,0.22)] relative overflow-hidden">

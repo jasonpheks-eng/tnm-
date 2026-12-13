@@ -88,7 +88,7 @@ export const HomeScreen: React.FC = () => {
   const promoIndex = activePromotions.length > 0 ? promoIdx % activePromotions.length : 0;
 
   return (
-    <div className="flex-1 overflow-y-auto no-scrollbar bg-[#F3F4F6] pb-28">
+    <div className="flex-1 min-h-0 overflow-y-auto overscroll-y-contain no-scrollbar bg-[#F3F4F6] pb-28">
       <div className="px-4 pt-3.5 space-y-3.5">
         {/* Hero Promotional Banner */}
         {currentPromo && (

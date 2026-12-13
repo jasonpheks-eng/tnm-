@@ -16,6 +16,12 @@
     --mw-error: #FF3B30;
   }
 
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
   body {
     font-family: var(--font-body);
     background-color: var(--mw-bg);

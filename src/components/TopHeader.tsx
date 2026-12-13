@@ -63,7 +63,7 @@ export const TopHeader: React.FC = () => {
 
   return (
     <>
-      <header className="bg-[#2BA823] text-white px-5 pt-3 pb-4 shrink-0">
+      <header className="sticky top-0 z-20 bg-[#2BA823] text-white px-5 pt-3 pb-4 shrink-0">
         <div className="flex items-center justify-between gap-2">
           {/* Left: Light mint translucent profile initials circle matching image_5ff24833.png */}
           <button
