@@ -1,0 +1,780 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // =========================================================================
+    // GLOBAL SAFETY NET (Default Deny)
+    // =========================================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // PHASE 3: GLOBAL PRIMITIVES & IDENTITY HELPERS
+    // =========================================================================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'jasonpheks@gmail.com'
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidMalawiPhone(phone) {
+      return phone is string && phone.size() >= 10 && phone.size() <= 20 && phone.matches('^\\+265\\d{9}$');
+    }
+
+    function isValidDateIso(dateStr) {
+      return dateStr is string && dateStr.size() >= 8 && dateStr.size() <= 12 && dateStr.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function userDocExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // =========================================================================
+    // PHASE 2 & 4: VALIDATION BLUEPRINTS (Strict Keys, Types, Sizes, Regex)
+    // =========================================================================
+    function isValidNotificationPrefs(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll(['transactions', 'promotions', 'securityAlerts']) &&
+        prefs.keys().hasOnly(['transactions', 'promotions', 'securityAlerts']) &&
+        prefs.transactions is bool &&
+        prefs.promotions is bool &&
+        prefs.securityAlerts is bool;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll([
+          'uid', 'fullName', 'email', 'phoneNumber', 'role', 'pinHash', 'pinSalt',
+          'biometricEnabled', 'privacyHideBalance', 'language', 'notificationPrefs',
+          'walletBalance', 'activeAccountId', 'pasavuteEligibleLimit', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'phoneNumber', 'role', 'pinHash', 'pinSalt',
+          'biometricEnabled', 'privacyHideBalance', 'language', 'notificationPrefs',
+          'walletBalance', 'activeAccountId', 'pasavuteEligibleLimit', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        isValidMalawiPhone(data.phoneNumber) &&
+        data.role in ['user', 'admin'] &&
+        data.pinHash is string && data.pinHash.size() <= 128 &&
+        data.pinSalt is string && data.pinSalt.size() <= 64 &&
+        data.biometricEnabled is bool &&
+        data.privacyHideBalance is bool &&
+        data.language in ['en', 'ny'] &&
+        isValidNotificationPrefs(data.notificationPrefs) &&
+        data.walletBalance is number && data.walletBalance >= 0 && data.walletBalance <= 10000000000 &&
+        isValidId(data.activeAccountId) &&
+        data.pasavuteEligibleLimit is number && data.pasavuteEligibleLimit >= 0 && data.pasavuteEligibleLimit <= 500000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSimAccount(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'alias', 'holderName', 'initials', 'phoneNumber',
+          'deviceType', 'category', 'accountType', 'airtime', 'rewardPoints',
+          'activeBundles', 'usageHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'alias', 'holderName', 'initials', 'phoneNumber',
+          'deviceType', 'category', 'accountType', 'airtime', 'rewardPoints',
+          'activeBundles', 'usageHistory', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.alias is string && data.alias.size() >= 1 && data.alias.size() <= 80 &&
+        data.holderName is string && data.holderName.size() >= 1 && data.holderName.size() <= 120 &&
+        data.initials is string && data.initials.size() >= 1 && data.initials.size() <= 4 &&
+        isValidMalawiPhone(data.phoneNumber) &&
+        data.deviceType in ['phone', 'mifi', 'router'] &&
+        data.category in ['my', 'added', 'managed'] &&
+        data.accountType is string && data.accountType.size() >= 1 && data.accountType.size() <= 60 &&
+        data.airtime is number && data.airtime >= 0 && data.airtime <= 10000000 &&
+        data.rewardPoints is number && data.rewardPoints >= 0 && data.rewardPoints <= 10000000 &&
+        data.activeBundles is list && data.activeBundles.size() <= 20 && (data.activeBundles.size() == 0 || data.activeBundles[0] is map) &&
+        data.usageHistory is list && data.usageHistory.size() <= 12 && (data.usageHistory.size() == 0 || data.usageHistory[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'idempotencyKey', 'ref', 'category', 'categoryLabel',
+          'title', 'subtitle', 'amount', 'fee', 'direction', 'timestamp', 'dateIso',
+          'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'idempotencyKey', 'ref', 'category', 'categoryLabel',
+          'title', 'subtitle', 'amount', 'fee', 'direction', 'timestamp', 'dateIso',
+          'recipient', 'token', 'status', 'isDemo', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.idempotencyKey is string && data.idempotencyKey.size() >= 8 && data.idempotencyKey.size() <= 128 &&
+        data.ref is string && data.ref.size() >= 4 && data.ref.size() <= 32 && data.ref.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.category in [
+          'money_received', 'money_sent', 'airtime_purchase', 'bundle_purchase',
+          'bill_payment', 'cash_withdrawal', 'merchant_payment', 'savings', 'loan'
+        ] &&
+        data.categoryLabel is string && data.categoryLabel.size() >= 1 && data.categoryLabel.size() <= 60 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() >= 1 && data.subtitle.size() <= 200 &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.fee is number && data.fee >= 0 && data.fee <= 10000000 &&
+        data.direction in ['debit', 'credit'] &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        isValidDateIso(data.dateIso) &&
+        (!('recipient' in data) || (data.recipient is string && data.recipient.size() <= 120)) &&
+        (!('token' in data) || (data.token is string && data.token.size() <= 64)) &&
+        data.status in ['Successful', 'Pending', 'Failed', 'Reversed'] &&
+        data.isDemo == true &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBeneficiary(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'phoneNumber', 'channel', 'forBundleSharing', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'phoneNumber', 'channel', 'forBundleSharing', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        isValidMalawiPhone(data.phoneNumber) &&
+        data.channel is string && data.channel.size() >= 1 && data.channel.size() <= 60 &&
+        data.forBundleSharing is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsGoal(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'name', 'targetAmount', 'currentAmount', 'targetDate', 'createdAtLabel', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'name', 'targetAmount', 'currentAmount', 'targetDate', 'createdAtLabel', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.targetAmount is number && data.targetAmount >= 1000 && data.targetAmount <= 1000000000 &&
+        data.currentAmount is number && data.currentAmount >= 0 && data.currentAmount <= 1000000000 &&
+        isValidDateIso(data.targetDate) &&
+        data.createdAtLabel is string && data.createdAtLabel.size() >= 1 && data.createdAtLabel.size() <= 20 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSavingsTransaction(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'goalId', 'goalName', 'type', 'amount', 'timestamp', 'ref', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'goalId', 'goalName', 'type', 'amount', 'timestamp', 'ref', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        isValidId(data.goalId) &&
+        data.goalName is string && data.goalName.size() >= 1 && data.goalName.size() <= 100 &&
+        data.type in ['deposit', 'withdrawal'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 1000000000 &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        data.ref is string && data.ref.size() >= 4 && data.ref.size() <= 32 && data.ref.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidLoanApplication(data, userId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'offerName', 'principal', 'interestAndFees', 'totalRepayment',
+          'outstanding', 'termDays', 'dueDate', 'createdAtLabel', 'status', 'schedule',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'offerName', 'principal', 'interestAndFees', 'totalRepayment',
+          'outstanding', 'termDays', 'dueDate', 'createdAtLabel', 'status', 'schedule',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.offerName is string && data.offerName.size() >= 1 && data.offerName.size() <= 120 &&
+        data.principal is number && data.principal > 0 && data.principal <= 10000000 &&
+        data.interestAndFees is number && data.interestAndFees >= 0 && data.interestAndFees <= 10000000 &&
+        data.totalRepayment is number && data.totalRepayment >= data.principal && data.totalRepayment <= 20000000 &&
+        data.outstanding is number && data.outstanding >= 0 && data.outstanding <= data.totalRepayment &&
+        data.termDays is number && data.termDays >= 1 && data.termDays <= 365 &&
+        isValidDateIso(data.dueDate) &&
+        data.createdAtLabel is string && data.createdAtLabel.size() >= 1 && data.createdAtLabel.size() <= 20 &&
+        data.status in ['Active', 'Repaid'] &&
+        data.schedule is list && data.schedule.size() <= 24 && (data.schedule.size() == 0 || data.schedule[0] is map) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPasavuteAdvance(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'kind', 'amountValue', 'label', 'serviceFee', 'totalRepayment', 'timestamp', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'kind', 'amountValue', 'label', 'serviceFee', 'totalRepayment', 'timestamp', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.kind in ['Airtime', 'Data'] &&
+        data.amountValue is number && data.amountValue > 0 && data.amountValue <= 500000 &&
+        data.label is string && data.label.size() >= 1 && data.label.size() <= 120 &&
+        data.serviceFee is number && data.serviceFee >= 0 && data.serviceFee <= 100000 &&
+        data.totalRepayment is number && data.totalRepayment >= data.amountValue && data.totalRepayment <= 600000 &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        data.status in ['Outstanding', 'Repaid'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotification(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'type', 'dateGroup', 'title', 'preview', 'fullBody', 'timestamp', 'unread', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'type', 'dateGroup', 'title', 'preview', 'fullBody', 'timestamp', 'unread', 'ctaLabel', 'ctaRouteName', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.type in ['incoming_money', 'outgoing_money', 'payment_receipt', 'bundle_purchase', 'promotion', 'security_alert', 'account_update'] &&
+        data.dateGroup is string && data.dateGroup.size() >= 1 && data.dateGroup.size() <= 40 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+        data.preview is string && data.preview.size() >= 1 && data.preview.size() <= 240 &&
+        data.fullBody is string && data.fullBody.size() >= 1 && data.fullBody.size() <= 1000 &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        data.unread is bool &&
+        (!('ctaLabel' in data) || (data.ctaLabel is string && data.ctaLabel.size() <= 60)) &&
+        (!('ctaRouteName' in data) || (data.ctaRouteName is string && data.ctaRouteName.size() <= 40)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStandingOrder(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'title', 'recipient', 'amount', 'frequency', 'nextRun', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'title', 'recipient', 'amount', 'frequency', 'nextRun', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.recipient is string && data.recipient.size() >= 1 && data.recipient.size() <= 80 &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.frequency in ['Weekly', 'Monthly'] &&
+        isValidDateIso(data.nextRun) &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBundleShare(data, userId) {
+      return data.keys().hasAll(['id', 'ownerId', 'bundleName', 'recipientPhone', 'amountText', 'timestamp', 'ref', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'bundleName', 'recipientPhone', 'amountText', 'timestamp', 'ref', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) && data.ownerId == userId &&
+        data.bundleName is string && data.bundleName.size() >= 1 && data.bundleName.size() <= 120 &&
+        isValidMalawiPhone(data.recipientPhone) &&
+        data.amountText is string && data.amountText.size() >= 1 && data.amountText.size() <= 32 &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        data.ref is string && data.ref.size() >= 4 && data.ref.size() <= 32 && data.ref.matches('^[a-zA-Z0-9_\\-]+$') &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidIncidentReport(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'reporterPhone', 'subject', 'details', 'timestamp', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'reporterPhone', 'subject', 'details', 'timestamp', 'status', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidMalawiPhone(data.reporterPhone) &&
+        data.subject is string && data.subject.size() >= 1 && data.subject.size() <= 140 &&
+        data.details is string && data.details.size() >= 1 && data.details.size() <= 1000 &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        data.status in ['Open', 'Resolved'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBundleCatalogue(data) {
+      return data.keys().hasAll(['id', 'categoryId', 'name', 'allowanceText', 'validity', 'price', 'description', 'group', 'amountNumeric', 'unit', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'categoryId', 'name', 'allowanceText', 'validity', 'price', 'description', 'group', 'amountNumeric', 'unit', 'active', 'recommended', 'popular', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.categoryId in ['daily', 'weekly', 'monthly', 'internet', 'social', 'voice', 'sms', 'mifi_router', 'custom'] &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.allowanceText is string && data.allowanceText.size() >= 1 && data.allowanceText.size() <= 60 &&
+        data.validity is string && data.validity.size() >= 1 && data.validity.size() <= 40 &&
+        data.price is number && data.price > 0 && data.price <= 10000000 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.group in ['DATA', 'SOCIAL', 'VOICE', 'SMS'] &&
+        data.amountNumeric is number && data.amountNumeric > 0 && data.amountNumeric <= 1000000 &&
+        data.unit in ['MB', 'GB', 'MIN', 'SMS'] &&
+        data.active is bool &&
+        (!('recommended' in data) || data.recommended is bool) &&
+        (!('popular' in data) || data.popular is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPaymentProvider(data) {
+      return data.keys().hasAll(['id', 'name', 'categoryId', 'fee', 'referencePlaceholder', 'integrationStatus', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'categoryId', 'fee', 'referencePlaceholder', 'integrationStatus', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.categoryId in ['electricity', 'water', 'television', 'internet', 'school_fees', 'merchant', 'government', 'insurance', 'other'] &&
+        data.fee is number && data.fee >= 0 && data.fee <= 1000000 &&
+        data.referencePlaceholder is string && data.referencePlaceholder.size() >= 1 && data.referencePlaceholder.size() <= 80 &&
+        data.integrationStatus in ['DEMO', 'COMING_SOON'] &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPromotion(data) {
+      return data.keys().hasAll(['id', 'title', 'subtitle', 'badgeText', 'ctaLabel', 'targetRouteName', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'subtitle', 'badgeText', 'ctaLabel', 'targetRouteName', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() <= 240 &&
+        data.badgeText is string && data.badgeText.size() <= 32 &&
+        data.ctaLabel is string && data.ctaLabel.size() <= 40 &&
+        data.targetRouteName is string && data.targetRouteName.size() >= 1 && data.targetRouteName.size() <= 40 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLoanOffer(data) {
+      return data.keys().hasAll(['id', 'name', 'minAmount', 'maxAmount', 'termDays', 'interestPercent', 'processingFee', 'active', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'minAmount', 'maxAmount', 'termDays', 'interestPercent', 'processingFee', 'active', 'createdAt', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.minAmount is number && data.minAmount >= 100 &&
+        data.maxAmount is number && data.maxAmount >= data.minAmount && data.maxAmount <= 50000000 &&
+        data.termDays is number && data.termDays >= 1 && data.termDays <= 365 &&
+        data.interestPercent is number && data.interestPercent >= 0 && data.interestPercent <= 100 &&
+        data.processingFee is number && data.processingFee >= 0 && data.processingFee <= 1000000 &&
+        data.active is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAppSettings(data) {
+      return data.keys().hasAll(['maxBundleBeneficiaries', 'savingsProductConfigured', 'savingsProductName', 'savingsAnnualRatePercent', 'maintenanceBanner', 'updatedAt']) &&
+        data.keys().hasOnly(['maxBundleBeneficiaries', 'savingsProductConfigured', 'savingsProductName', 'savingsAnnualRatePercent', 'maintenanceBanner', 'updatedAt']) &&
+        data.maxBundleBeneficiaries is number && data.maxBundleBeneficiaries >= 1 && data.maxBundleBeneficiaries <= 10 &&
+        data.savingsProductConfigured is bool &&
+        data.savingsProductName is string && data.savingsProductName.size() >= 1 && data.savingsProductName.size() <= 120 &&
+        data.savingsAnnualRatePercent is number && data.savingsAnnualRatePercent >= 0 && data.savingsAnnualRatePercent <= 100 &&
+        data.maintenanceBanner is string && data.maintenanceBanner.size() <= 240 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'ownerId', 'actorName', 'actorRole', 'action', 'resource', 'timestamp', 'details', 'createdAt']) &&
+        data.keys().hasOnly(['id', 'ownerId', 'actorName', 'actorRole', 'action', 'resource', 'timestamp', 'details', 'createdAt']) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 120 &&
+        data.actorRole in ['user', 'admin'] &&
+        data.action is string && data.action.size() >= 1 && data.action.size() <= 80 &&
+        data.resource is string && data.resource.size() >= 1 && data.resource.size() <= 160 &&
+        data.timestamp is string && data.timestamp.size() >= 10 && data.timestamp.size() <= 32 &&
+        data.details is string && data.details.size() <= 400 &&
+        data.createdAt is timestamp;
+    }
+
+    // =========================================================================
+    // RBAC ADMINS COLLECTION (Server-Managed Allowlist)
+    // =========================================================================
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update, delete: if false;
+    }
+
+    // =========================================================================
+    // USERS & ISOLATED PII / WALLET SUBCOLLECTIONS
+    // =========================================================================
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isVerifiedUser() && (isAdmin() || existing().uid == request.auth.uid);
+
+      allow create: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        (incoming().role == 'user' || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser() &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          isAdmin() ||
+          (
+            isOwner(userId) &&
+            incoming().role == existing().role &&
+            (
+              // Action: Profile & Preference Update
+              incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'phoneNumber', 'language', 'notificationPrefs', 'privacyHideBalance', 'biometricEnabled', 'updatedAt']) ||
+              // Action: Salted Demo PIN Rotation
+              incoming().diff(existing()).affectedKeys().hasOnly(['pinHash', 'pinSalt', 'updatedAt']) ||
+              // Action: Switch Active Number / Device
+              incoming().diff(existing()).affectedKeys().hasOnly(['activeAccountId', 'updatedAt']) ||
+              // Action: Demo Wallet Balance / Pasavute / Reset Update
+              incoming().diff(existing()).affectedKeys().hasOnly(['walletBalance', 'activeAccountId', 'pasavuteEligibleLimit', 'updatedAt'])
+            )
+          )
+        );
+
+      allow delete: if false;
+
+      // Linked +265 SIMs, MiFi & Routers
+      match /accounts/{accountId} {
+        allow get: if isValidId(accountId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(accountId) &&
+          isValidSimAccount(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(accountId) &&
+          isValidSimAccount(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['airtime', 'rewardPoints', 'activeBundles', 'usageHistory', 'alias', 'holderName', 'initials', 'phoneNumber', 'updatedAt'])
+            )
+          );
+        allow delete: if isValidId(accountId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Transaction Ledger (Terminal state locked on Reversed/Failed)
+      match /transactions/{transactionId} {
+        allow get: if isValidId(transactionId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(transactionId) &&
+          isValidTransaction(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(transactionId) &&
+          isValidTransaction(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              existing().status == 'Successful' &&
+              incoming().status == 'Reversed' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Saved Beneficiaries
+      match /beneficiaries/{beneficiaryId} {
+        allow get: if isValidId(beneficiaryId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(beneficiaryId) &&
+          isValidBeneficiary(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(beneficiaryId) &&
+          isValidBeneficiary(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phoneNumber', 'channel', 'forBundleSharing', 'updatedAt']))
+          );
+        allow delete: if isValidId(beneficiaryId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Savings Goals
+      match /savingsGoals/{goalId} {
+        allow get: if isValidId(goalId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(goalId) &&
+          isValidSavingsGoal(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(goalId) &&
+          isValidSavingsGoal(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['currentAmount', 'name', 'targetAmount', 'targetDate', 'updatedAt']))
+          );
+        allow delete: if isValidId(goalId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Append-Only Savings Transactions
+      match /savingsTransactions/{savingsTxId} {
+        allow get: if isValidId(savingsTxId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(savingsTxId) &&
+          isValidSavingsTransaction(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+
+      // Loan Applications (Terminal state locked when Repaid)
+      match /loanApplications/{loanId} {
+        allow get: if isValidId(loanId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(loanId) &&
+          isValidLoanApplication(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(loanId) &&
+          isValidLoanApplication(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              existing().status == 'Active' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['outstanding', 'status', 'schedule', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Pasavute Advances (Terminal state locked when Repaid)
+      match /pasavuteAdvances/{advanceId} {
+        allow get: if isValidId(advanceId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(advanceId) &&
+          isValidPasavuteAdvance(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(advanceId) &&
+          isValidPasavuteAdvance(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (
+              isOwner(userId) &&
+              existing().status == 'Outstanding' &&
+              incoming().status == 'Repaid' &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            )
+          );
+        allow delete: if false;
+      }
+
+      // Notifications Inbox
+      match /notifications/{notificationId} {
+        allow get: if isValidId(notificationId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(notificationId) &&
+          isValidNotification(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(notificationId) &&
+          isValidNotification(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['unread', 'updatedAt']))
+          );
+        allow delete: if isValidId(notificationId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Scheduled Standing Orders
+      match /standingOrders/{orderId} {
+        allow get: if isValidId(orderId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(orderId) &&
+          isValidStandingOrder(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser() &&
+          isValidId(orderId) &&
+          isValidStandingOrder(incoming(), userId) &&
+          userDocExists(userId) &&
+          incoming().id == existing().id &&
+          incoming().ownerId == existing().ownerId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            isAdmin() ||
+            (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['active', 'nextRun', 'amount', 'updatedAt']))
+          );
+        allow delete: if isValidId(orderId) && (isOwner(userId) || isAdmin());
+      }
+
+      // Append-Only Bundle Share History
+      match /bundleShares/{shareId} {
+        allow get: if isValidId(shareId) && (isOwner(userId) || isAdmin());
+        allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+        allow create: if isVerifiedUser() &&
+          isValidId(shareId) &&
+          isValidBundleShare(incoming(), userId) &&
+          (isOwner(userId) || isAdmin()) &&
+          userDocExists(userId) &&
+          incoming().createdAt == request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // INCIDENT REPORTS (Owner Create/Read, Admin Resolve)
+    // =========================================================================
+    match /incidentReports/{incidentId} {
+      allow get: if isValidId(incidentId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(incidentId) &&
+        isValidIncidentReport(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().status == 'Open' &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() &&
+        isValidId(incidentId) &&
+        isValidIncidentReport(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // PUBLIC-AUTHENTICATED CATALOGUES & SETTINGS (Read SignedIn, Admin Write)
+    // =========================================================================
+    match /bundleCatalogue/{bundleId} {
+      allow get: if isValidId(bundleId) && isSignedIn();
+      allow list: if isSignedIn() && existing().id is string;
+      allow create: if isAdmin() && isValidId(bundleId) && isValidBundleCatalogue(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(bundleId) && isValidBundleCatalogue(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['categoryId', 'name', 'allowanceText', 'validity', 'price', 'description', 'group', 'amountNumeric', 'unit', 'active', 'recommended', 'popular', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(bundleId);
+    }
+
+    match /paymentProviders/{providerId} {
+      allow get: if isValidId(providerId) && isSignedIn();
+      allow list: if isSignedIn() && existing().id is string;
+      allow create: if isAdmin() && isValidId(providerId) && isValidPaymentProvider(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(providerId) && isValidPaymentProvider(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'categoryId', 'fee', 'referencePlaceholder', 'integrationStatus', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(providerId);
+    }
+
+    match /promotions/{promotionId} {
+      allow get: if isValidId(promotionId) && isSignedIn();
+      allow list: if isSignedIn() && existing().id is string;
+      allow create: if isAdmin() && isValidId(promotionId) && isValidPromotion(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(promotionId) && isValidPromotion(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'subtitle', 'badgeText', 'ctaLabel', 'targetRouteName', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(promotionId);
+    }
+
+    match /loanOffers/{offerId} {
+      allow get: if isValidId(offerId) && isSignedIn();
+      allow list: if isSignedIn() && existing().id is string;
+      allow create: if isAdmin() && isValidId(offerId) && isValidLoanOffer(incoming()) && incoming().createdAt == request.time && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(offerId) && isValidLoanOffer(incoming()) && incoming().id == existing().id && incoming().createdAt == existing().createdAt && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'minAmount', 'maxAmount', 'termDays', 'interestPercent', 'processingFee', 'active', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(offerId);
+    }
+
+    match /appSettings/{settingId} {
+      allow get: if isValidId(settingId) && isSignedIn();
+      allow list: if isSignedIn() && existing().maxBundleBeneficiaries is number;
+      allow create: if isAdmin() && isValidId(settingId) && isValidAppSettings(incoming()) && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(settingId) && isValidAppSettings(incoming()) && incoming().updatedAt == request.time && incoming().diff(existing()).affectedKeys().hasOnly(['maxBundleBeneficiaries', 'savingsProductConfigured', 'savingsProductName', 'savingsAnnualRatePercent', 'maintenanceBanner', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // =========================================================================
+    // APPEND-ONLY AUDIT LOGS
+    // =========================================================================
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow list: if isVerifiedUser() && (isAdmin() || existing().ownerId == request.auth.uid);
+      allow create: if isVerifiedUser() &&
+        isValidId(logId) &&
+        isValidAuditLog(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        (incoming().actorRole == 'user' || isAdmin()) &&
+        incoming().createdAt == request.time;
+      allow update, delete: if false;
+    }
+  }
+}

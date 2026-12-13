@@ -1,0 +1,585 @@
+{
+  "entities": {
+    "UserWalletProfile": {
+      "title": "UserWalletProfile",
+      "description": "Authenticated user profile, PII, security hash metadata, and main demo wallet state.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "phoneNumber": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 20,
+          "pattern": "^\\+265\\d{9}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "pinHash": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "pinSalt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "biometricEnabled": {
+          "type": "boolean"
+        },
+        "privacyHideBalance": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": "string",
+          "enum": ["en", "ny"]
+        },
+        "notificationPrefs": {
+          "type": "object",
+          "properties": {
+            "transactions": { "type": "boolean" },
+            "promotions": { "type": "boolean" },
+            "securityAlerts": { "type": "boolean" }
+          }
+        },
+        "walletBalance": {
+          "type": "number"
+        },
+        "activeAccountId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "pasavuteEligibleLimit": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "phoneNumber",
+        "role",
+        "pinHash",
+        "pinSalt",
+        "biometricEnabled",
+        "privacyHideBalance",
+        "language",
+        "notificationPrefs",
+        "walletBalance",
+        "activeAccountId",
+        "pasavuteEligibleLimit",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Server-managed RBAC admin allowlist document.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "SimAccountRecord": {
+      "title": "SimAccountRecord",
+      "description": "Linked Malawi +265 SIM, MiFi, or Router telecom account belonging to a user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "holderName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "initials": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "phoneNumber": { "type": "string", "pattern": "^\\+265\\d{9}$", "maxLength": 20 },
+        "deviceType": { "type": "string", "enum": ["phone", "mifi", "router"] },
+        "category": { "type": "string", "enum": ["my", "added", "managed"] },
+        "accountType": { "type": "string", "maxLength": 60 },
+        "airtime": { "type": "number" },
+        "rewardPoints": { "type": "number" },
+        "activeBundles": { "type": "array" },
+        "usageHistory": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "alias",
+        "holderName",
+        "initials",
+        "phoneNumber",
+        "deviceType",
+        "category",
+        "accountType",
+        "airtime",
+        "rewardPoints",
+        "activeBundles",
+        "usageHistory",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TransactionRecord": {
+      "title": "TransactionRecord",
+      "description": "Immutable demo MWK transaction ledger entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idempotencyKey": { "type": "string", "minLength": 8, "maxLength": 128 },
+        "ref": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": {
+          "type": "string",
+          "enum": [
+            "money_received",
+            "money_sent",
+            "airtime_purchase",
+            "bundle_purchase",
+            "bill_payment",
+            "cash_withdrawal",
+            "merchant_payment",
+            "savings",
+            "loan"
+          ]
+        },
+        "categoryLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "amount": { "type": "number" },
+        "fee": { "type": "number" },
+        "direction": { "type": "string", "enum": ["debit", "credit"] },
+        "timestamp": { "type": "string", "minLength": 10, "maxLength": 32 },
+        "dateIso": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 12 },
+        "recipient": { "type": "string", "maxLength": 120 },
+        "token": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["Successful", "Pending", "Failed", "Reversed"] },
+        "isDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "idempotencyKey",
+        "ref",
+        "category",
+        "categoryLabel",
+        "title",
+        "subtitle",
+        "amount",
+        "fee",
+        "direction",
+        "timestamp",
+        "dateIso",
+        "status",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BeneficiaryRecord": {
+      "title": "BeneficiaryRecord",
+      "description": "Saved +265 transfer and bundle-sharing beneficiary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "phoneNumber": { "type": "string", "pattern": "^\\+265\\d{9}$", "maxLength": 20 },
+        "channel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "forBundleSharing": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "phoneNumber", "channel", "forBundleSharing", "createdAt", "updatedAt"]
+    },
+    "SavingsGoalRecord": {
+      "title": "SavingsGoalRecord",
+      "description": "User demo savings goal in MWK.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "targetAmount": { "type": "number" },
+        "currentAmount": { "type": "number" },
+        "targetDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 12 },
+        "createdAtLabel": { "type": "string", "maxLength": 20 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "name", "targetAmount", "currentAmount", "targetDate", "createdAtLabel", "createdAt", "updatedAt"]
+    },
+    "SavingsTransactionRecord": {
+      "title": "SavingsTransactionRecord",
+      "description": "Savings deposit or withdrawal history record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "goalId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "goalName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "type": { "type": "string", "enum": ["deposit", "withdrawal"] },
+        "amount": { "type": "number" },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "ref": { "type": "string", "maxLength": 32, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "goalId", "goalName", "type", "amount", "timestamp", "ref", "createdAt"]
+    },
+    "LoanApplicationRecord": {
+      "title": "LoanApplicationRecord",
+      "description": "Demo loan application and repayment schedule.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "offerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "principal": { "type": "number" },
+        "interestAndFees": { "type": "number" },
+        "totalRepayment": { "type": "number" },
+        "outstanding": { "type": "number" },
+        "termDays": { "type": "number" },
+        "dueDate": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 12 },
+        "createdAtLabel": { "type": "string", "maxLength": 20 },
+        "status": { "type": "string", "enum": ["Active", "Repaid"] },
+        "schedule": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "offerName",
+        "principal",
+        "interestAndFees",
+        "totalRepayment",
+        "outstanding",
+        "termDays",
+        "dueDate",
+        "createdAtLabel",
+        "status",
+        "schedule",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PasavuteAdvanceRecord": {
+      "title": "PasavuteAdvanceRecord",
+      "description": "Pasavute-style emergency airtime or data demo advance.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "kind": { "type": "string", "enum": ["Airtime", "Data"] },
+        "amountValue": { "type": "number" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "serviceFee": { "type": "number" },
+        "totalRepayment": { "type": "number" },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Outstanding", "Repaid"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "kind", "amountValue", "label", "serviceFee", "totalRepayment", "timestamp", "status", "createdAt", "updatedAt"]
+    },
+    "NotificationRecord": {
+      "title": "NotificationRecord",
+      "description": "User-scoped notification inbox message.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": {
+          "type": "string",
+          "enum": ["incoming_money", "outgoing_money", "payment_receipt", "bundle_purchase", "promotion", "security_alert", "account_update"]
+        },
+        "dateGroup": { "type": "string", "maxLength": 40 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "preview": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "fullBody": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "unread": { "type": "boolean" },
+        "ctaLabel": { "type": "string", "maxLength": 60 },
+        "ctaRouteName": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "type", "dateGroup", "title", "preview", "fullBody", "timestamp", "unread", "createdAt", "updatedAt"]
+    },
+    "StandingOrderRecord": {
+      "title": "StandingOrderRecord",
+      "description": "Scheduled recurring payment standing order.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipient": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "frequency": { "type": "string", "enum": ["Weekly", "Monthly"] },
+        "nextRun": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$", "maxLength": 12 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "title", "recipient", "amount", "frequency", "nextRun", "active", "createdAt", "updatedAt"]
+    },
+    "BundleShareRecord": {
+      "title": "BundleShareRecord",
+      "description": "Record of data/voice bundle sharing with a beneficiary.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "bundleName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "recipientPhone": { "type": "string", "pattern": "^\\+265\\d{9}$", "maxLength": 20 },
+        "amountText": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "ref": { "type": "string", "pattern": "^[a-zA-Z0-9_\\-]+$", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "bundleName", "recipientPhone", "amountText", "timestamp", "ref", "createdAt"]
+    },
+    "IncidentReportRecord": {
+      "title": "IncidentReportRecord",
+      "description": "User-submitted support incident report reviewed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reporterPhone": { "type": "string", "pattern": "^\\+265\\d{9}$", "maxLength": 20 },
+        "subject": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "details": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["Open", "Resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "reporterPhone", "subject", "details", "timestamp", "status", "createdAt", "updatedAt"]
+    },
+    "BundleCatalogueItem": {
+      "title": "BundleCatalogueItem",
+      "description": "Admin-managed telecom bundle package.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryId": { "type": "string", "enum": ["daily", "weekly", "monthly", "internet", "social", "voice", "sms", "mifi_router", "custom"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "allowanceText": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "validity": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "price": { "type": "number" },
+        "description": { "type": "string", "maxLength": 300 },
+        "group": { "type": "string", "enum": ["DATA", "SOCIAL", "VOICE", "SMS"] },
+        "amountNumeric": { "type": "number" },
+        "unit": { "type": "string", "enum": ["MB", "GB", "MIN", "SMS"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "categoryId", "name", "allowanceText", "validity", "price", "description", "group", "amountNumeric", "unit", "active", "createdAt", "updatedAt"]
+    },
+    "PaymentProviderItem": {
+      "title": "PaymentProviderItem",
+      "description": "Admin-managed Malawi utility/merchant payment provider.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "categoryId": { "type": "string", "enum": ["electricity", "water", "television", "internet", "school_fees", "merchant", "government", "insurance", "other"] },
+        "fee": { "type": "number" },
+        "referencePlaceholder": { "type": "string", "maxLength": 80 },
+        "integrationStatus": { "type": "string", "enum": ["DEMO", "COMING_SOON"] },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "categoryId", "fee", "referencePlaceholder", "integrationStatus", "active", "createdAt", "updatedAt"]
+    },
+    "PromotionConfigItem": {
+      "title": "PromotionConfigItem",
+      "description": "Admin-managed promotional offer banner.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "subtitle": { "type": "string", "maxLength": 240 },
+        "badgeText": { "type": "string", "maxLength": 32 },
+        "ctaLabel": { "type": "string", "maxLength": 40 },
+        "targetRouteName": { "type": "string", "maxLength": 40 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "subtitle", "badgeText", "ctaLabel", "targetRouteName", "active", "createdAt", "updatedAt"]
+    },
+    "LoanOfferConfigItem": {
+      "title": "LoanOfferConfigItem",
+      "description": "Admin-managed demo loan product.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "minAmount": { "type": "number" },
+        "maxAmount": { "type": "number" },
+        "termDays": { "type": "number" },
+        "interestPercent": { "type": "number" },
+        "processingFee": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "minAmount", "maxAmount", "termDays", "interestPercent", "processingFee", "active", "createdAt", "updatedAt"]
+    },
+    "AppSettingsConfig": {
+      "title": "AppSettingsConfig",
+      "description": "Platform configuration managed by administrators.",
+      "type": "object",
+      "properties": {
+        "maxBundleBeneficiaries": { "type": "number" },
+        "savingsProductConfigured": { "type": "boolean" },
+        "savingsProductName": { "type": "string", "maxLength": 120 },
+        "savingsAnnualRatePercent": { "type": "number" },
+        "maintenanceBanner": { "type": "string", "maxLength": 240 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["maxBundleBeneficiaries", "savingsProductConfigured", "savingsProductName", "savingsAnnualRatePercent", "maintenanceBanner", "updatedAt"]
+    },
+    "AuditLogRecord": {
+      "title": "AuditLogRecord",
+      "description": "Append-only security and operation audit log.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["user", "admin"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "resource": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "timestamp": { "type": "string", "maxLength": 32 },
+        "details": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "actorName", "actorRole", "action", "resource", "timestamp", "details", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserWalletProfile" },
+      "description": "User profile, PII, PIN hash metadata, and main demo wallet balance (owner or admin only)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "RBAC admin registry (read owner/admin only, client write forbidden)."
+    },
+    "/users/{userId}/accounts/{accountId}": {
+      "schema": { "$ref": "#/entities/SimAccountRecord" },
+      "description": "Linked Malawi +265 SIM, MiFi, and router accounts owned by the user."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/TransactionRecord" },
+      "description": "User demo financial and telecom transaction ledger."
+    },
+    "/users/{userId}/beneficiaries/{beneficiaryId}": {
+      "schema": { "$ref": "#/entities/BeneficiaryRecord" },
+      "description": "Saved beneficiaries for transfers and bundle sharing."
+    },
+    "/users/{userId}/savingsGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/SavingsGoalRecord" },
+      "description": "User demo savings goals."
+    },
+    "/users/{userId}/savingsTransactions/{savingsTxId}": {
+      "schema": { "$ref": "#/entities/SavingsTransactionRecord" },
+      "description": "Append-only savings goal deposit/withdrawal history."
+    },
+    "/users/{userId}/loanApplications/{loanId}": {
+      "schema": { "$ref": "#/entities/LoanApplicationRecord" },
+      "description": "User demo loan applications and repayment schedule."
+    },
+    "/users/{userId}/pasavuteAdvances/{advanceId}": {
+      "schema": { "$ref": "#/entities/PasavuteAdvanceRecord" },
+      "description": "Pasavute emergency airtime/data demo advances."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationRecord" },
+      "description": "User notification inbox items."
+    },
+    "/users/{userId}/standingOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/StandingOrderRecord" },
+      "description": "Scheduled recurring payment orders."
+    },
+    "/users/{userId}/bundleShares/{shareId}": {
+      "schema": { "$ref": "#/entities/BundleShareRecord" },
+      "description": "History of shared bundles."
+    },
+    "/incidentReports/{incidentId}": {
+      "schema": { "$ref": "#/entities/IncidentReportRecord" },
+      "description": "Support incident reports readable by reporter or admin; status updatable only by admin."
+    },
+    "/bundleCatalogue/{bundleId}": {
+      "schema": { "$ref": "#/entities/BundleCatalogueItem" },
+      "description": "Global bundle catalogue readable by signed-in users, managed by admins."
+    },
+    "/paymentProviders/{providerId}": {
+      "schema": { "$ref": "#/entities/PaymentProviderItem" },
+      "description": "Global payment providers readable by signed-in users, managed by admins."
+    },
+    "/promotions/{promotionId}": {
+      "schema": { "$ref": "#/entities/PromotionConfigItem" },
+      "description": "Global promotions readable by signed-in users, managed by admins."
+    },
+    "/loanOffers/{offerId}": {
+      "schema": { "$ref": "#/entities/LoanOfferConfigItem" },
+      "description": "Global loan offers readable by signed-in users, managed by admins."
+    },
+    "/appSettings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppSettingsConfig" },
+      "description": "Platform configuration settings readable by signed-in users, managed by admins."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogRecord" },
+      "description": "Append-only audit trail readable by owner/admin, immutable once written."
+    }
+  }
+}

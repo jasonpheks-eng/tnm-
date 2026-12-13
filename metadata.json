@@ -1,0 +1,6 @@
+{
+  "name": "MobiWallet Malawi",
+  "description": "MobiWallet Malawi — Interactive mobile money and telecommunications demo platform in MWK with +265 numbers, bundle marketplace, usage analytics, savings, lending, and admin console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,70 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+    --mw-green: #28A322;
+    --mw-green-dark: #1D7D18;
+    --mw-green-light: #DFF3DE;
+    --mw-bg: #F3F4F6;
+    --mw-text: #111111;
+    --mw-text-muted: #777777;
+    --mw-border: #D9DDE3;
+    --mw-warning: #F4B740;
+    --mw-error: #FF3B30;
+  }
+
+  body {
+    font-family: var(--font-body);
+    background-color: var(--mw-bg);
+    color: var(--mw-text);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes shimmerSlide {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+
+.skeleton-shimmer {
+  background: linear-gradient(90deg, #e7eaef 25%, #f6f7f9 50%, #e7eaef 75%);
+  background-size: 800px 100%;
+  animation: shimmerSlide 1.15s infinite linear;
+}
+
+@keyframes modalShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-7px); }
+  40% { transform: translateX(7px); }
+  60% { transform: translateX(-5px); }
+  80% { transform: translateX(5px); }
+}
+
+.animate-shake {
+  animation: modalShake 0.32s cubic-bezier(0.36, 0.07, 0.19, 0.97);
+}
